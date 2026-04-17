@@ -18,6 +18,10 @@ This repository contains automation scripts for managing Proxmox VE containers (
 3. **Disable auto-boot for LXC containers:**
    - Disables auto-start for specified containers.
 
+4. **Pct-control for LXC containers**
+   - Start LXC for specified containers.
+   - Stop LXC for specified containers.
+
 ## Scripts
 
 - **`create.sh`**: Creates LXC containers and users based on `users.txt`.

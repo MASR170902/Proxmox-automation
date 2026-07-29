@@ -89,8 +89,4 @@ DEFAULT_PASSWORD="..." # Password default user pve
 
 ---
 
-## 🤝 Kontribusi
-Punya ide fitur baru? Silakan buka **Issue** atau kirim **Pull Request** ke repositori ini.
 
-**Author:** [Fatih Satrio (Moon)](https://github.com/FatihSatrio)  
-**Base Logic:** [MASR170902](https://github.com/MASR170902/Proxmox-automation.git)

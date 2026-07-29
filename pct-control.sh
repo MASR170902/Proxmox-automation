@@ -150,9 +150,15 @@ run_action() {
     # Read IDs into array
     local vmids=()
     while IFS=', ' read -r LXC_ID USERNAME || [ -n "$LXC_ID" ]; do
-        LXC_ID=$(echo "$LXC_ID" | tr -dc '0-9') # Hapus semua non-digit
-        [[ -z "$LXC_ID" ]] && { log "WARN" "Skipping empty VMID after cleaning."; continue; } # Skip if empty after cleaning
-        vmids+=("$LXC_ID")
+        # Hanya ambil bagian pertama jika ada spasi, dan pastikan murni angka
+        CLEAN_ID=$(echo "$LXC_ID" | cut -d',' -f1 | tr -d '[:space:]')
+        
+        # Validasi: Hanya proses jika berupa angka (Regex integer positif)
+        if [[ "$CLEAN_ID" =~ ^[0-9]+$ ]]; then
+            vmids+=("$CLEAN_ID")
+        else
+            log "WARN" "Mengabaikan entri tidak valid: $LXC_ID"
+        fi
     done < "$USER_FILE"
 
     local TOTAL=${#vmids[@]}

@@ -10,9 +10,9 @@ Built with **strict error handling**, **interactive wizards**, **persistent conf
 | Script | Purpose | Highlights |
 |--------|---------|------------|
 | `create.sh` | **Create** LXC containers + Proxmox users | Interactive Setup Wizard, auto-save `config.cfg`, color logs, `set -euo pipefail` |
-| `destroy.sh` | **Destroy** LXC containers + users | `--purge` flag, graceful stop, safe error handling |
-| `disable_auto_boot.sh` | Disable **onboot** for listed containers | Minimal, fast, single-purpose |
-| `pct-control.sh` | **Bulk control** (start/stop/restart/status) for VMID range | Modular actions, table output, root check |
+| `destroy.sh` | **Destroy** LXC containers + users | Interactive Menu, safety confirmation, `--purge` flag |
+| `auto_boot.sh` | **Control Auto-Boot** (Enable/Disable/Status) | Interactive Menu, CLI support, visual status icons |
+| `pct-control.sh` | **Bulk control** (start/stop/restart/status) for VMID range | Interactive Menu, progress bar, summary stats |
 
 **Common to all scripts:**
 - 🔒 **Strict Mode**: `set -euo pipefail` — fails fast on any error
@@ -48,14 +48,11 @@ Saved config → `config.cfg` (auto-generated, version-control ignored if you ad
 
 ### 3. Other Operations
 ```bash
-# Disable auto-boot for all IDs in users.txt
-bash disable_auto_boot.sh
+# Manage auto-boot status (Interactive Menu)
+sudo ./auto_boot.sh
 
-# Bulk control range 9001-9031 (edit START_NUM/END_NUM in script if needed)
-sudo ./pct-control.sh start
-sudo ./pct-control.sh stop
-sudo ./pct-control.sh restart
-sudo ./pct-control.sh status   # default
+# Bulk control range (Interactive Menu)
+sudo ./pct-control.sh
 
 # Full teardown (containers + users)
 bash destroy.sh
@@ -79,7 +76,7 @@ Edit manually or re-run `create.sh` to overwrite.
 
 ## 🛡️ Safety & Requirements
 - **Run on Proxmox VE node** (needs `pct`, `pveum`, `pvesm`).
-- **Root / sudo** required for `pct-control.sh` and container operations.
+- **Root / sudo** required for `pct-control.sh`, `auto_boot.sh`, and container operations.
 - **Template VM** must exist (default ID `999`).
 - **Storage** must support containers (`pvesm list <storage>` works).
 
@@ -89,37 +86,12 @@ Edit manually or re-run `create.sh` to overwrite.
 ```
 .
 ├── create.sh                # Interactive creator (wizard + persistence)
-├── destroy.sh               # Safe destroyer with purge
-├── disable_auto_boot.sh     # One-liner onboot disabler
-├── pct-control.sh           # Range-based bulk controller
+├── destroy.sh               # Safe destroyer with menu & confirmation
+├── auto_boot.sh             # Auto-boot controller (enable/disable/status)
+├── pct-control.sh           # Range-based bulk controller (menu + progress)
 ├── users.txt                # Your input list (VMID, USER)
 ├── config.cfg               # Auto-generated (git-ignored recommended)
 └── README.md
-```
-
----
-
-## 🧪 Example Workflow
-```bash
-# 1. Clone & enter
-git clone https://github.com/FatihSatrio/create-lxc-automation.git
-cd create-lxc-automation
-
-# 2. Edit user list
-cat > users.txt <<'EOF'
-101, alice
-102, bob
-103, charlie
-EOF
-
-# 3. First run → wizard saves config.cfg
-bash create.sh
-
-# 4. Later: just run, defaults loaded
-bash create.sh
-
-# 5. Need to wipe a lab?
-bash destroy.sh
 ```
 
 ---

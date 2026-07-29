@@ -1,7 +1,7 @@
 #!/bin/bash
 # =================================================================
-# Proxmox LXC Bulk Control - Premium Edition with Interactive Menu
-# Features: Timeout, Force-stop, Progress Bar, Summary Stats, Colors, Interactive Menu
+# Proxmox LXC Bulk Control - Premium Edition (Integrated with users.txt)
+# Features: users.txt Integration, Timeout, Force-stop, Progress, Colors
 # =================================================================
 
 set -euo pipefail
@@ -18,11 +18,16 @@ NC='\033[0m'
 BOLD='\033[1m'
 DIM='\033[2m'
 
-# Default configuration
-START_NUM=9001
-END_NUM=9031
+# Configuration
+CONFIG_FILE="config.cfg"
+USER_FILE="users.txt"
 ACTION="${1:-}"
 TIMEOUT_SECS=30
+
+# Load config if exists
+if [[ -f "$CONFIG_FILE" ]]; then
+    source "$CONFIG_FILE"
+fi
 
 # Counters
 SUCCESS=0
@@ -45,43 +50,18 @@ log() {
 # Show the main menu
 show_menu() {
     echo -e "${CYAN}${BOLD}====================================================${NC}"
-    echo -e "${CYAN}${BOLD}        PROXMOX LXC CONTROL - INTERACTIVE MENU      ${NC}"
+    echo -e "${CYAN}${BOLD}        PROXMOX LXC CONTROL - USERS.TXT MODE        ${NC}"
     echo -e "${CYAN}${BOLD}====================================================${NC}"
     echo ""
-    echo -e "${BOLD}Range: ${BOLD}${START_NUM}-${END_NUM}${NC}"
+    echo -e "${BOLD}Target File: ${YELLOW}${USER_FILE}${NC}"
     echo ""
-    echo -e "${GREEN}  [1]${NC} Start all containers           (start)"
-    echo -e "${GREEN}  [2]${NC} Stop all containers            (stop)"
-    echo -e "${GREEN}  [3]${NC} Restart all containers         (restart)"
-    echo -e "${YELLOW}  [4]${NC} Show status                  (status)"
-    echo -e "${BLUE}  [5]${NC} Configure range              (config)"
+    echo -e "${GREEN}  [1]${NC} Start all listed containers"
+    echo -e "${GREEN}  [2]${NC} Stop all listed containers"
+    echo -e "${GREEN}  [3]${NC} Restart all listed containers"
+    echo -e "${YELLOW}  [4]${NC} Show status of all"
     echo -e "${RED}  [0]${NC} Exit"
     echo ""
-    echo -e "${DIM}Press number or command (start/stop/restart/status/config/exit): ${NC}"
-}
-
-# Configure range interactively
-configure_range() {
-    echo ""
-    
-    # Helper prompt to avoid shell subshell quoting issues
-    prompt_msg() {
-        echo -e "${CYAN}$1 (default: $2): ${NC}"
-    }
-    
-    read -p "$(prompt_msg "Start VMID" "$START_NUM")" new_start
-    read -p "$(prompt_msg "End VMID" "$END_NUM")" new_end
-
-    [[ -n "$new_start" ]] && START_NUM="$new_start"
-    [[ -n "$new_end" ]] && END_NUM="$new_end"
-
-    # Validate
-    if [[ "$START_NUM" -gt "$END_NUM" ]]; then
-        log "ERROR" "Start VMID cannot be greater than End VMID!"
-        return 1
-    fi
-
-    log "SUCCESS" "Range updated: $START_NUM - $END_NUM"
+    echo -ne "${DIM}Choice: ${NC}"
 }
 
 # Progress bar
@@ -114,85 +94,97 @@ process_one() {
     case $mode in
         "start")
             [ "$status" = "running" ] && { log "WARN" "[$vmid] Already running."; ((ALREADY++)); return; }
-            [ "$status" = "NOTFOUND" ] && { log "WARN" "[$vmid] Not found, skipping."; ((SKIPPED++)); return; }
+            [ "$status" = "NOTFOUND" ] && { log "WARN" "[$vmid] Not found."; ((SKIPPED++)); return; }
 
             log "INFO" "[$vmid] Starting..."
             if timeout "${TIMEOUT_SECS}s" pct start "$vmid" >/dev/null 2>&1; then
                 sleep 1
                 [ "$(get_status "$vmid")" = "running" ] && { log "SUCCESS" "[$vmid] Started."; ((SUCCESS++)); } \
-                    || { log "ERROR" "[$vmid] Start cmd ok but not running."; ((FAILED++)); }
+                    || { log "ERROR" "[$vmid] Failed to start."; ((FAILED++)); }
             else
-                log "ERROR" "[$vmid] Start timeout/failed (${TIMEOUT_SECS}s)."
-                ((FAILED++))
+                log "ERROR" "[$vmid] Timeout."; ((FAILED++))
             fi
             ;;
-
         "stop")
-            [ "$status" != "running" ] && { log "WARN" "[$vmid] Not running ($status)."; ((ALREADY++)); return; }
+            [ "$status" != "running" ] && { log "WARN" "[$vmid] Not running."; ((ALREADY++)); return; }
 
-            log "INFO" "[$vmid] Stopping gracefully..."
+            log "INFO" "[$vmid] Stopping..."
             if timeout "${TIMEOUT_SECS}s" pct stop "$vmid" >/dev/null 2>&1; then
                 sleep 1
                 [ "$(get_status "$vmid")" != "running" ] && { log "SUCCESS" "[$vmid] Stopped."; ((SUCCESS++)); } \
-                    || { log "WARN" "[$vmid] Still running, forcing..."; force_stop "$vmid"; }
+                    || { log "WARN" "[$vmid] Forcing..."; force_stop "$vmid"; }
             else
-                log "WARN" "[$vmid] Graceful stop timeout, forcing..."
                 force_stop "$vmid"
             fi
             ;;
-
         "status")
             case $status in
-                "running")  printf "${BOLD}%-10s${NC} ${GREEN}●${NC} %s\n" "[$vmid]" "RUNNING" ;;
-                "stopped")  printf "${BOLD}%-10s${NC} ${RED}●${NC} %s\n" "[$vmid]" "STOPPED" ;;
-                "NOTFOUND") printf "${BOLD}%-10s${NC} ${DIM}%s${NC}\n" "[$vmid]" "NOT FOUND" ;;
-                *)          printf "${BOLD}%-10s${NC} ${YELLOW}?${NC} %s\n" "[$vmid]" "$status" ;;
+                "running")  printf "${BOLD}%-10s${NC} ${GREEN}● RUNNING${NC}\n" "[$vmid]" ;;
+                "stopped")  printf "${BOLD}%-10s${NC} ${RED}● STOPPED${NC}\n" "[$vmid]" ;;
+                "NOTFOUND") printf "${BOLD}%-10s${NC} ${DIM}NOT FOUND${NC}\n" "[$vmid]" ;;
+                *)          printf "${BOLD}%-10s${NC} ${YELLOW}? $status${NC}\n" "[$vmid]" ;;
             esac
             ;;
     esac
 }
 
-# Force stop helper
 force_stop() {
     local vmid=$1
     if pct stop "$vmid" --force >/dev/null 2>&1; then
         sleep 1
         [ "$(get_status "$vmid")" != "running" ] && { log "SUCCESS" "[$vmid] Force-stopped."; ((SUCCESS++)); } \
-            || { log "ERROR" "[$vmid] Force stop failed."; ((FAILED++)); }
+            || { log "ERROR" "[$vmid] Force failed."; ((FAILED++)); }
     else
-        log "ERROR" "[$vmid] Force stop command failed."
         ((FAILED++))
     fi
 }
 
-# Main execution for a specific action
+# Main execution loop reading from users.txt
 run_action() {
     local mode=$1
-    local TOTAL=$((END_NUM - START_NUM + 1))
+    if [[ ! -f "$USER_FILE" ]]; then
+        log "ERROR" "File $USER_FILE tidak ditemukan."
+        return 1
+    fi
+
+    # Read IDs into array
+    local vmids=()
+    while IFS=', ' read -r LXC_ID USERNAME || [ -n "$LXC_ID" ]; do
+        LXC_ID=$(echo "$LXC_ID" | xargs)
+        [[ -z "$LXC_ID" || "$LXC_ID" == \#* ]] && continue
+        vmids+=("$LXC_ID")
+    done < "$USER_FILE"
+
+    local TOTAL=${#vmids[@]}
     local CURRENT=0
+
+    if [[ "$TOTAL" -eq 0 ]]; then
+        log "WARN" "Tidak ada ID yang ditemukan di $USER_FILE."
+        return 0
+    fi
 
     case "$mode" in
         "start"|"stop")
-            for vmid in $(seq "$START_NUM" "$END_NUM"); do
+            for vmid in "${vmids[@]}"; do
                 CURRENT=$((CURRENT + 1))
                 show_progress "$CURRENT" "$TOTAL"
                 process_one "$vmid" "$mode"
             done
-            echo  # newline after progress bar
+            echo ""
             ;;
         "restart")
-            for vmid in $(seq "$START_NUM" "$END_NUM"); do
+            for vmid in "${vmids[@]}"; do
                 CURRENT=$((CURRENT + 1))
                 show_progress "$CURRENT" "$TOTAL"
                 process_one "$vmid" "stop"
                 sleep 2
                 process_one "$vmid" "start"
             done
-            echo
+            echo ""
             ;;
         "status")
             printf "\n${BOLD}%-10s  %s${NC}\n" "VMID" "STATUS"
-            for vmid in $(seq "$START_NUM" "$END_NUM"); do
+            for vmid in "${vmids[@]}"; do
                 process_one "$vmid" "status"
             done
             return
@@ -203,62 +195,34 @@ run_action() {
     echo -e "\n${BOLD}=== SUMMARY ===${NC}"
     echo -e "  ${GREEN}Success:${NC}  $SUCCESS"
     echo -e "  ${RED}Failed:${NC}   $FAILED"
-    echo -e "  ${YELLOW}Skipped:${NC}  $SKIPPED (not found)"
-    echo -e "  ${BLUE}Unchanged:${NC} $ALREADY (already in target state)"
+    echo -e "  ${YELLOW}Skipped:${NC}  $SKIPPED"
+    echo -e "  ${BLUE}Unchanged:${NC} $ALREADY"
     echo -e "  ${BOLD}Total:${NC}    $TOTAL"
 }
 
 # Check prerequisites
-command -v pct >/dev/null 2>&1 || {
-    log "ERROR" "Command 'pct' not found. Run on Proxmox VE node."
-    exit 1
-}
+command -v pct >/dev/null 2>&1 || { log "ERROR" "Run on Proxmox node."; exit 1; }
+[ "$EUID" -ne 0 ] && { log "ERROR" "Run as root."; exit 1; }
 
-if [ "$EUID" -ne 0 ]; then
-    log "ERROR" "Script must run as root (sudo)."
-    exit 1
-fi
-
-# Main entry point
 main() {
-    # If action provided as argument, run it directly
     if [[ -n "$ACTION" ]]; then
         run_action "$ACTION"
         exit 0
     fi
 
-    # Interactive menu loop
     while true; do
         show_menu
         read -r choice
-        echo -e "${NC}"  # reset colors
-
         case "$choice" in
-            1|"start")
-                run_action "start"
-                ;;
-            2|"stop")
-                run_action "stop"
-                ;;
-            3|"restart")
-                run_action "restart"
-                ;;
-            4|"status")
-                run_action "status"
-                ;;
-            5|"config")
-                configure_range
-                ;;
-            0|"exit"|"quit")
-                echo -e "${GREEN}Goodbye!${NC}"
-                exit 0
-                ;;
-            *)
-                echo -e "${RED}Invalid choice: $choice${NC}"
-                ;;
+            1|"start") run_action "start" ;;
+            2|"stop") run_action "stop" ;;
+            3|"restart") run_action "restart" ;;
+            4|"status") run_action "status" ;;
+            0|"exit") echo -e "${GREEN}Goodbye!${NC}"; exit 0 ;;
+            *) echo -e "${RED}Invalid.${NC}" ;;
         esac
         echo ""
-        read -p "Press Enter to continue..." < /dev/null
+        read -p "Press Enter..." < /dev/null
     done
 }
 

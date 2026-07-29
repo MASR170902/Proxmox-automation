@@ -91,20 +91,23 @@ process_one() {
             [ "$status" = "running" ] && { log "WARN" "[$vmid] Already running."; ((ALREADY++)); return; }
             [ "$status" = "NOTFOUND" ] && { log "WARN" "[$vmid] Not found."; ((SKIPPED++)); return; }
 
+            echo -e "\n${BOLD}--- [START] CONTAINER $vmid ---${NC}"
             log "INFO" "[$vmid] Starting..."
-            if timeout "${TIMEOUT_SECS}s" pct start "$vmid" >/dev/null 2>&1; then
+            if timeout "${TIMEOUT_SECS}s" pct start "$vmid"; then
                 sleep 1
                 [ "$(get_status "$vmid")" = "running" ] && { log "SUCCESS" "[$vmid] Started."; ((SUCCESS++)); } \
                     || { log "ERROR" "[$vmid] Failed to start."; ((FAILED++)); }
             else
-                log "ERROR" "[$vmid] Timeout."; ((FAILED++))
+                log "ERROR" "[$vmid] Start failed."
+                ((FAILED++))
             fi
             ;;
         "stop")
             [ "$status" != "running" ] && { log "WARN" "[$vmid] Not running."; ((ALREADY++)); return; }
 
+            echo -e "\n${BOLD}--- [STOP] CONTAINER $vmid ---${NC}"
             log "INFO" "[$vmid] Stopping..."
-            if timeout "${TIMEOUT_SECS}s" pct stop "$vmid" >/dev/null 2>&1; then
+            if timeout "${TIMEOUT_SECS}s" pct stop "$vmid"; then
                 sleep 1
                 [ "$(get_status "$vmid")" != "running" ] && { log "SUCCESS" "[$vmid] Stopped."; ((SUCCESS++)); } \
                     || { log "WARN" "[$vmid] Forcing..."; force_stop "$vmid"; }
@@ -125,11 +128,13 @@ process_one() {
 
 force_stop() {
     local vmid=$1
-    if pct stop "$vmid" --force >/dev/null 2>&1; then
+    log "INFO" "[$vmid] Force stopping..."
+    if timeout "${TIMEOUT_SECS}s" pct stop "$vmid" --force; then
         sleep 1
         [ "$(get_status "$vmid")" != "running" ] && { log "SUCCESS" "[$vmid] Force-stopped."; ((SUCCESS++)); } \
             || { log "ERROR" "[$vmid] Force failed."; ((FAILED++)); }
     else
+        log "ERROR" "[$vmid] Force stop command failed."
         ((FAILED++))
     fi
 }

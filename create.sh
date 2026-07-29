@@ -1,6 +1,6 @@
 #!/bin/bash
 # 0. Strict Mode
-set -euxo pipefail
+set -euo pipefail
 IFS=$'\n\t'
 
 # 1. Colors & Formatting
@@ -121,7 +121,7 @@ while IFS=', ' read -r LXC_ID USERNAME || [ -n "$LXC_ID" ]; do
 
     # A. Create User
     log "INFO" "Membuat user Proxmox: ${USERNAME}@pve"
-    if pveum user add "${USERNAME}@pve" --password "${DEFAULT_PASSWORD}" 2>/dev/null; then
+    if pveum user add "${USERNAME}@pve" --password "${DEFAULT_PASSWORD}"; then
         log "SUCCESS" "User ${USERNAME}@pve berhasil dibuat."
     else
         log "WARN" "User ${USERNAME}@pve mungkin sudah ada, mencoba melanjutkan..."

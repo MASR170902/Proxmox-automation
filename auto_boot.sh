@@ -1,5 +1,5 @@
 #!/bin/bash
-set -euxo pipefail
+set -euo pipefail
 IFS=$'\n\t'
 
 # Colors
@@ -60,7 +60,7 @@ process_auto_boot() {
 
         ((count++))
         log "INFO" "[$LXC_ID] Setting onboot=$target_value..."
-        if pct set "$LXC_ID" -onboot "$target_value" 2>/dev/null; then
+        if pct set "$LXC_ID" -onboot "$target_value"; then
             log "SUCCESS" "[$LXC_ID] Auto-boot $action_text."
             ((success++))
         else
@@ -86,7 +86,7 @@ show_status() {
         [[ -z "$LXC_ID" || "$LXC_ID" == \#* ]] && continue
 
         local status
-        status=$(pct config "$LXC_ID" 2>/dev/null | grep -E '^onboot:' | awk '{print $2}') || status="N/A"
+        status=$(pct config "$LXC_ID" | grep -E '^onboot:' | awk '{print $2}') || status="N/A"
         case "$status" in
             1)  printf "${BOLD}%-10s${NC} ${GREEN}● ENABLED${NC}\n" "[$LXC_ID]" ;;
             0)  printf "${BOLD}%-10s${NC} ${RED}● DISABLED${NC}\n" "[$LXC_ID]" ;;

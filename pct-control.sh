@@ -1,5 +1,5 @@
 #!/bin/bash
-set -euxo pipefail
+set -euo pipefail
 IFS=$'\n\t'
 
 # Colors
@@ -76,7 +76,7 @@ show_progress() {
 get_status() {
     local vmid=$1
     local out
-    out=$(pct status "$vmid" 2>/dev/null) || echo "NOTFOUND"
+    out=$(pct status "$vmid") || echo "NOTFOUND"
     echo "$out" | awk '{print $2}'
 }
 

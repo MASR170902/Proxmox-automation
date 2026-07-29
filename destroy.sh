@@ -1,5 +1,5 @@
 #!/bin/bash
-set -euxo pipefail
+set -euo pipefail
 IFS=$'\n\t'
 
 # Colors
@@ -71,7 +71,7 @@ do_destroy() {
 
         # Delete User
         log "INFO" "Menghapus user ${USERNAME}@pve..."
-        if pveum user del "${USERNAME}@pve" 2>/dev/null; then
+        if pveum user del "${USERNAME}@pve"; then
             log "SUCCESS" "User ${USERNAME}@pve dihapus."
         else
             log "WARN" "User ${USERNAME}@pve tidak ditemukan."

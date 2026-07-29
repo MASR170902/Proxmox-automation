@@ -1,7 +1,7 @@
 #!/bin/bash
 # =================================================================
-# Proxmox LXC Bulk Control - Premium Edition
-# Features: Timeout, Force-stop, Progress Bar, Summary Stats, Colors
+# Proxmox LXC Bulk Control - Premium Edition with Interactive Menu
+# Features: Timeout, Force-stop, Progress Bar, Summary Stats, Colors, Interactive Menu
 # =================================================================
 
 set -euo pipefail
@@ -18,10 +18,10 @@ NC='\033[0m'
 BOLD='\033[1m'
 DIM='\033[2m'
 
-# Config
+# Default configuration
 START_NUM=9001
 END_NUM=9031
-ACTION="${1:-status}"
+ACTION="${1:-}"
 TIMEOUT_SECS=30
 
 # Counters
@@ -42,6 +42,48 @@ log() {
     esac
 }
 
+# Show the main menu
+show_menu() {
+    echo -e "${CYAN}${BOLD}====================================================${NC}"
+    echo -e "${CYAN}${BOLD}        PROXMOX LXC CONTROL - INTERACTIVE MENU      ${NC}"
+    echo -e "${CYAN}${BOLD}====================================================${NC}"
+    echo ""
+    echo -e "${BOLD}Range: ${BOLD}${START_NUM}-${END_NUM}${NC}"
+    echo ""
+    echo -e "${GREEN}  [1]${NC} Start all containers           (start)"
+    echo -e "${GREEN}  [2]${NC} Stop all containers            (stop)"
+    echo -e "${GREEN}  [3]${NC} Restart all containers         (restart)"
+    echo -e "${YELLOW}  [4]${NC} Show status                  (status)"
+    echo -e "${BLUE}  [5]${NC} Configure range              (config)"
+    echo -e "${RED}  [0]${NC} Exit"
+    echo ""
+    echo -e "${DIM}Press number or command (start/stop/restart/status/config/exit): ${NC}"
+}
+
+# Configure range interactively
+configure_range() {
+    echo ""
+    
+    # Helper prompt to avoid shell subshell quoting issues
+    prompt_msg() {
+        echo -e "${CYAN}$1 (default: $2): ${NC}"
+    }
+    
+    read -p "$(prompt_msg "Start VMID" "$START_NUM")" new_start
+    read -p "$(prompt_msg "End VMID" "$END_NUM")" new_end
+
+    [[ -n "$new_start" ]] && START_NUM="$new_start"
+    [[ -n "$new_end" ]] && END_NUM="$new_end"
+
+    # Validate
+    if [[ "$START_NUM" -gt "$END_NUM" ]]; then
+        log "ERROR" "Start VMID cannot be greater than End VMID!"
+        return 1
+    fi
+
+    log "SUCCESS" "Range updated: $START_NUM - $END_NUM"
+}
+
 # Progress bar
 show_progress() {
     local current=$1 total=$2
@@ -54,20 +96,6 @@ show_progress() {
     printf "%${empty}s" | tr ' ' '░'
     printf "${DIM}] %d%% (%d/%d)${NC}" "$pct" "$current" "$total"
 }
-
-# Check prerequisites
-command -v pct >/dev/null 2>&1 || { log "ERROR" "Command 'pct' not found. Run on Proxmox VE node."; exit 1; }
-
-if [ "$EUID" -ne 0 ]; then
-    log "ERROR" "Script must run as root (sudo)."
-    exit 1
-fi
-
-# Header
-echo -e "${CYAN}${BOLD}====================================================${NC}"
-echo -e "${CYAN}${BOLD}     PROXMOX LXC BULK CONTROL - RANGE ${START_NUM}-${END_NUM}${NC}"
-echo -e "${CYAN}${BOLD}====================================================${NC}"
-log "INFO" "Action: ${BOLD}${ACTION^^}${NC} | Timeout: ${TIMEOUT_SECS}s | Range: ${START_NUM}-${END_NUM}"
 
 # Get container status
 get_status() {
@@ -137,50 +165,101 @@ force_stop() {
     fi
 }
 
-# Main loop
-TOTAL=$((END_NUM - START_NUM + 1))
-CURRENT=0
+# Main execution for a specific action
+run_action() {
+    local mode=$1
+    local TOTAL=$((END_NUM - START_NUM + 1))
+    local CURRENT=0
 
-case "$ACTION" in
-    "start"|"stop")
-        for vmid in $(seq "$START_NUM" "$END_NUM"); do
-            CURRENT=$((CURRENT + 1))
-            show_progress "$CURRENT" "$TOTAL"
-            process_one "$vmid" "$ACTION"
-        done
-        echo  # newline after progress bar
-        ;;
+    case "$mode" in
+        "start"|"stop")
+            for vmid in $(seq "$START_NUM" "$END_NUM"); do
+                CURRENT=$((CURRENT + 1))
+                show_progress "$CURRENT" "$TOTAL"
+                process_one "$vmid" "$mode"
+            done
+            echo  # newline after progress bar
+            ;;
+        "restart")
+            for vmid in $(seq "$START_NUM" "$END_NUM"); do
+                CURRENT=$((CURRENT + 1))
+                show_progress "$CURRENT" "$TOTAL"
+                process_one "$vmid" "stop"
+                sleep 2
+                process_one "$vmid" "start"
+            done
+            echo
+            ;;
+        "status")
+            printf "\n${BOLD}%-10s  %s${NC}\n" "VMID" "STATUS"
+            for vmid in $(seq "$START_NUM" "$END_NUM"); do
+                process_one "$vmid" "status"
+            done
+            return
+            ;;
+    esac
 
-    "restart")
-        for vmid in $(seq "$START_NUM" "$END_NUM"); do
-            CURRENT=$((CURRENT + 1))
-            show_progress "$CURRENT" "$TOTAL"
-            process_one "$vmid" "stop"
-            sleep 2  # critical delay
-            process_one "$vmid" "start"
-        done
-        echo
-        ;;
-
-    "status")
-        printf "\n${BOLD}%-10s  %s${NC}\n" "VMID" "STATUS"
-        for vmid in $(seq "$START_NUM" "$END_NUM"); do
-            process_one "$vmid" "status"
-        done
-        ;;
-
-    *)
-        log "ERROR" "Usage: $0 [start|stop|restart|status]"
-        exit 1
-        ;;
-esac
-
-# Summary (except status mode)
-if [ "$ACTION" != "status" ]; then
+    # Summary
     echo -e "\n${BOLD}=== SUMMARY ===${NC}"
     echo -e "  ${GREEN}Success:${NC}  $SUCCESS"
     echo -e "  ${RED}Failed:${NC}   $FAILED"
     echo -e "  ${YELLOW}Skipped:${NC}  $SKIPPED (not found)"
     echo -e "  ${BLUE}Unchanged:${NC} $ALREADY (already in target state)"
     echo -e "  ${BOLD}Total:${NC}    $TOTAL"
+}
+
+# Check prerequisites
+command -v pct >/dev/null 2>&1 || {
+    log "ERROR" "Command 'pct' not found. Run on Proxmox VE node."
+    exit 1
+}
+
+if [ "$EUID" -ne 0 ]; then
+    log "ERROR" "Script must run as root (sudo)."
+    exit 1
 fi
+
+# Main entry point
+main() {
+    # If action provided as argument, run it directly
+    if [[ -n "$ACTION" ]]; then
+        run_action "$ACTION"
+        exit 0
+    fi
+
+    # Interactive menu loop
+    while true; do
+        show_menu
+        read -r choice
+        echo -e "${NC}"  # reset colors
+
+        case "$choice" in
+            1|"start")
+                run_action "start"
+                ;;
+            2|"stop")
+                run_action "stop"
+                ;;
+            3|"restart")
+                run_action "restart"
+                ;;
+            4|"status")
+                run_action "status"
+                ;;
+            5|"config")
+                configure_range
+                ;;
+            0|"exit"|"quit")
+                echo -e "${GREEN}Goodbye!${NC}"
+                exit 0
+                ;;
+            *)
+                echo -e "${RED}Invalid choice: $choice${NC}"
+                ;;
+        esac
+        echo ""
+        read -p "Press Enter to continue..." < /dev/null
+    done
+}
+
+main

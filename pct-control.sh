@@ -1,7 +1,7 @@
 #!/bin/bash
 # =================================================================
-# Proxmox LXC Automation - Optimized PCT Control Script
-# Features: Colors, Strict Logging, Robust Error Handling
+# Proxmox LXC Bulk Control - Premium Edition
+# Features: Timeout, Force-stop, Progress Bar, Summary Stats, Colors
 # =================================================================
 
 set -euo pipefail
@@ -16,72 +16,171 @@ PURPLE='\033[0;35m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 BOLD='\033[1m'
+DIM='\033[2m'
 
-# Logging
-log() {
-    local LEVEL=$1
-    local MSG=$2
-    local TIMESTAMP=$(date +"%Y-%m-%d %H:%M:%S")
-    case $LEVEL in
-        "INFO")    echo -e "${BLUE}[$TIMESTAMP] [INFO]${NC} $MSG" ;;
-        "SUCCESS") echo -e "${GREEN}[$TIMESTAMP] [OK]${NC} $MSG" ;;
-        "WARN")    echo -e "${YELLOW}[$TIMESTAMP] [WARN]${NC} $MSG" ;;
-        "ERROR")   echo -e "${RED}[$TIMESTAMP] [ERROR]${NC} $MSG" ;;
-    esac
-}
-
-# Configuration for Range
+# Config
 START_NUM=9001
 END_NUM=9031
 ACTION="${1:-status}"
+TIMEOUT_SECS=30
 
-echo -e "${CYAN}${BOLD}====================================================${NC}"
-echo -e "${CYAN}${BOLD}     PROXMOX LXC CONTROL - RANGE ${START_NUM}-${END_NUM}${NC}"
-echo -e "${CYAN}${BOLD}====================================================${NC}"
+# Counters
+SUCCESS=0
+FAILED=0
+SKIPPED=0
+ALREADY=0
+
+# Logging
+log() {
+    local LEVEL=$1 MSG=$2
+    local TS=$(date +"%Y-%m-%d %H:%M:%S")
+    case $LEVEL in
+        "INFO")    echo -e "${BLUE}[$TS] [INFO]${NC} $MSG" ;;
+        "SUCCESS") echo -e "${GREEN}[$TS] [OK]${NC} $MSG" ;;
+        "WARN")    echo -e "${YELLOW}[$TS] [WARN]${NC} $MSG" ;;
+        "ERROR")   echo -e "${RED}[$TS] [ERROR]${NC} $MSG" ;;
+    esac
+}
+
+# Progress bar
+show_progress() {
+    local current=$1 total=$2
+    local pct=$((current * 100 / total))
+    local bar_len=30
+    local filled=$((pct * bar_len / 100))
+    local empty=$((bar_len - filled))
+    printf "\r${DIM}[${NC}"
+    printf "%${filled}s" | tr ' ' '█'
+    printf "%${empty}s" | tr ' ' '░'
+    printf "${DIM}] %d%% (%d/%d)${NC}" "$pct" "$current" "$total"
+}
+
+# Check prerequisites
+command -v pct >/dev/null 2>&1 || { log "ERROR" "Command 'pct' not found. Run on Proxmox VE node."; exit 1; }
 
 if [ "$EUID" -ne 0 ]; then
-    log "ERROR" "Script harus dijalankan sebagai root (sudo)."
+    log "ERROR" "Script must run as root (sudo)."
     exit 1
 fi
 
-process_lxc() {
-    local vmid=$1
-    local mode=$2
-    
-    if ! pct status "$vmid" &>/dev/null; then
-        return # Skip if not found
-    fi
+# Header
+echo -e "${CYAN}${BOLD}====================================================${NC}"
+echo -e "${CYAN}${BOLD}     PROXMOX LXC BULK CONTROL - RANGE ${START_NUM}-${END_NUM}${NC}"
+echo -e "${CYAN}${BOLD}====================================================${NC}"
+log "INFO" "Action: ${BOLD}${ACTION^^}${NC} | Timeout: ${TIMEOUT_SECS}s | Range: ${START_NUM}-${END_NUM}"
 
-    case "$mode" in
+# Get container status
+get_status() {
+    local vmid=$1
+    local out
+    out=$(pct status "$vmid" 2>/dev/null) || echo "NOTFOUND"
+    echo "$out" | awk '{print $2}'
+}
+
+# Process single container
+process_one() {
+    local vmid=$1 mode=$2
+    local status
+    status=$(get_status "$vmid")
+
+    case $mode in
         "start")
+            [ "$status" = "running" ] && { log "WARN" "[$vmid] Already running."; ((ALREADY++)); return; }
+            [ "$status" = "NOTFOUND" ] && { log "WARN" "[$vmid] Not found, skipping."; ((SKIPPED++)); return; }
+
             log "INFO" "[$vmid] Starting..."
-            pct start "$vmid" && log "SUCCESS" "[$vmid] Running."
+            if timeout "${TIMEOUT_SECS}s" pct start "$vmid" >/dev/null 2>&1; then
+                sleep 1
+                [ "$(get_status "$vmid")" = "running" ] && { log "SUCCESS" "[$vmid] Started."; ((SUCCESS++)); } \
+                    || { log "ERROR" "[$vmid] Start cmd ok but not running."; ((FAILED++)); }
+            else
+                log "ERROR" "[$vmid] Start timeout/failed (${TIMEOUT_SECS}s)."
+                ((FAILED++))
+            fi
             ;;
+
         "stop")
-            log "INFO" "[$vmid] Stopping..."
-            pct stop "$vmid" && log "SUCCESS" "[$vmid] Stopped."
+            [ "$status" != "running" ] && { log "WARN" "[$vmid] Not running ($status)."; ((ALREADY++)); return; }
+
+            log "INFO" "[$vmid] Stopping gracefully..."
+            if timeout "${TIMEOUT_SECS}s" pct stop "$vmid" >/dev/null 2>&1; then
+                sleep 1
+                [ "$(get_status "$vmid")" != "running" ] && { log "SUCCESS" "[$vmid] Stopped."; ((SUCCESS++)); } \
+                    || { log "WARN" "[$vmid] Still running, forcing..."; force_stop "$vmid"; }
+            else
+                log "WARN" "[$vmid] Graceful stop timeout, forcing..."
+                force_stop "$vmid"
+            fi
             ;;
+
         "status")
-            local st=$(pct status "$vmid" | awk '{print $2}')
-            printf "${BOLD}%-10s${NC} %s\n" "[$vmid]" "$st"
+            case $status in
+                "running")  printf "${BOLD}%-10s${NC} ${GREEN}●${NC} %s\n" "[$vmid]" "RUNNING" ;;
+                "stopped")  printf "${BOLD}%-10s${NC} ${RED}●${NC} %s\n" "[$vmid]" "STOPPED" ;;
+                "NOTFOUND") printf "${BOLD}%-10s${NC} ${DIM}%s${NC}\n" "[$vmid]" "NOT FOUND" ;;
+                *)          printf "${BOLD}%-10s${NC} ${YELLOW}?${NC} %s\n" "[$vmid]" "$status" ;;
+            esac
             ;;
     esac
 }
 
+# Force stop helper
+force_stop() {
+    local vmid=$1
+    if pct stop "$vmid" --force >/dev/null 2>&1; then
+        sleep 1
+        [ "$(get_status "$vmid")" != "running" ] && { log "SUCCESS" "[$vmid] Force-stopped."; ((SUCCESS++)); } \
+            || { log "ERROR" "[$vmid] Force stop failed."; ((FAILED++)); }
+    else
+        log "ERROR" "[$vmid] Force stop command failed."
+        ((FAILED++))
+    fi
+}
+
+# Main loop
+TOTAL=$((END_NUM - START_NUM + 1))
+CURRENT=0
+
 case "$ACTION" in
-    "start"|"stop"|"status")
+    "start"|"stop")
         for vmid in $(seq "$START_NUM" "$END_NUM"); do
-            process_lxc "$vmid" "$ACTION"
+            CURRENT=$((CURRENT + 1))
+            show_progress "$CURRENT" "$TOTAL"
+            process_one "$vmid" "$ACTION"
         done
+        echo  # newline after progress bar
         ;;
+
     "restart")
         for vmid in $(seq "$START_NUM" "$END_NUM"); do
-            process_lxc "$vmid" "stop"
-            process_lxc "$vmid" "start"
+            CURRENT=$((CURRENT + 1))
+            show_progress "$CURRENT" "$TOTAL"
+            process_one "$vmid" "stop"
+            sleep 2  # critical delay
+            process_one "$vmid" "start"
+        done
+        echo
+        ;;
+
+    "status")
+        printf "\n${BOLD}%-10s  %s${NC}\n" "VMID" "STATUS"
+        for vmid in $(seq "$START_NUM" "$END_NUM"); do
+            process_one "$vmid" "status"
         done
         ;;
+
     *)
         log "ERROR" "Usage: $0 [start|stop|restart|status]"
         exit 1
         ;;
 esac
+
+# Summary (except status mode)
+if [ "$ACTION" != "status" ]; then
+    echo -e "\n${BOLD}=== SUMMARY ===${NC}"
+    echo -e "  ${GREEN}Success:${NC}  $SUCCESS"
+    echo -e "  ${RED}Failed:${NC}   $FAILED"
+    echo -e "  ${YELLOW}Skipped:${NC}  $SKIPPED (not found)"
+    echo -e "  ${BLUE}Unchanged:${NC} $ALREADY (already in target state)"
+    echo -e "  ${BOLD}Total:${NC}    $TOTAL"
+fi

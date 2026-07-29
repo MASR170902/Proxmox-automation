@@ -211,6 +211,8 @@ run_action() {
             status)
                 local st
                 st=$(check_status "$vmid")
+                # Hapus baris Progress saat mode status agar output bersih
+                printf "\r\033[K" 
                 case "$st" in
                     "running")  printf "${BOLD}%-10s${NC} ${GREEN}● RUNNING${NC}\n" "[$vmid]" ;;
                     "stopped")  printf "${BOLD}%-10s${NC} ${RED}● STOPPED${NC}\n" "[$vmid]" ;;

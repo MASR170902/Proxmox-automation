@@ -145,8 +145,8 @@ run_action() {
     # Read IDs into array
     local vmids=()
     while IFS=', ' read -r LXC_ID USERNAME || [ -n "$LXC_ID" ]; do
-        LXC_ID=$(echo "$LXC_ID" | xargs)
-        [[ -z "$LXC_ID" || "$LXC_ID" == \#* ]] && continue
+        LXC_ID=$(echo "$LXC_ID" | tr -dc '0-9') # Hapus semua non-digit
+        [[ -z "$LXC_ID" ]] && { log "WARN" "Skipping empty VMID after cleaning."; continue; } # Skip if empty after cleaning
         vmids+=("$LXC_ID")
     done < "$USER_FILE"
 

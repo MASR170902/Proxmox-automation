@@ -39,7 +39,7 @@ log() {
 
 mkdir -p "$LOG_DIR" 2>/dev/null
 
-ACTION="${1:-status}"
+ACTION="${1:-menu}"
 
 if [ "$EUID" -ne 0 ]; then
   log "ERROR" "Script harus dijalankan sebagai root (sudo)"

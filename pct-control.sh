@@ -4,8 +4,13 @@ set -o pipefail
 # Kontrol Proxmox LXC VMID range (default 9001-9031)
 # Usage: sudo ./pct-control.sh [start|stop|restart|status]
 
-START_NUM=9001
-END_NUM=9031
+# Configuration
+USER_FILE="users.txt"
+# Read from users.txt
+while IFS=', ' read -r vmid username || [ -n "$vmid" ]; do
+    [[ -z "$vmid" || "$vmid" == \#* ]] && continue
+    # ... logic here ...
+done < "$USER_FILE"
 TIMEOUT_SECS=30
 LOG_DIR="/var/log/lxc-control"
 mkdir -p "$LOG_DIR" 2>/dev/null

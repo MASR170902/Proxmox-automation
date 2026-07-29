@@ -1,100 +1,96 @@
-# proxmox-automation
+# 🚀 Proxmox LXC Automation Suite
 
-# Proxmox Automation Scripts for VM and User Management
+Repositori ini berisi kumpulan script bash profesional untuk manajemen otomatis container LXC dan user di Proxmox VE. Dirancang khusus untuk efisiensi tinggi, konsistensi visual, dan kemudahan konfigurasi melalui satu pusat kendali.
 
-This repository contains automation scripts for managing Proxmox VE containers (LXC) and users based on a `users.txt` file. These scripts streamline the process of creating and deleting containers, managing user permissions, and configuring container settings.
+---
 
-## Features
+## ✨ Fitur Utama
 
-1. **Auto-create LXC containers and users:**
-   - Creates LXC containers for students based on a template.
-   - Configures memory, disk, swap, and other container settings.
-   - Adds users with default passwords and grants appropriate permissions.
+- 🔗 **Integrated with `users.txt`**: Semua script menggunakan `users.txt` sebagai sumber data tunggal (single source of truth).
+- ⚙️ **Centralized Configuration**: Pengaturan global (Template ID, Memory, Storage, dll) dikelola melalui `config.cfg`.
+- 🖥️ **Interactive UI & Menus**: Dilengkapi dengan menu interaktif, warna ANSI premium, dan progress bar real-time.
+- 🛠️ **Robust & Safe**: Menggunakan `set -euo pipefail` dan validasi regex ketat untuk mencegah error input.
+- 📊 **Summary Reporting**: Laporan ringkas (Success/Failed/Skipped) setelah setiap operasi selesai.
 
-2. **Auto-destroy LXC containers and users:**
-   - Stops and removes LXC containers.
-   - Deletes associated Proxmox users.
+---
 
-3. **Disable auto-boot for LXC containers:**
-   - Disables auto-start for specified containers.
+## 📂 Struktur File
 
-4. **Pct-control for LXC containers**
-   - Start LXC for specified containers.
-   - Stop LXC for specified containers.
+| File | Fungsi | Fitur Unggulan |
+| :--- | :--- | :--- |
+| `create.sh` | **Bulk Create** LXC & Users | Wizard Setup, Manual Input mode, Config Editor |
+| `destroy.sh` | **Bulk Remove** LXC & Users | Purge logic, Stop-before-delete, Interactive Menu |
+| `pct-control.sh` | **Bulk Control** (Start/Stop/Restart) | Real-time command output, Status monitor, Progress bar |
+| `auto_boot.sh` | **Auto-Boot Management** | Enable/Disable bulk mode, Visual status indicators |
+| `config.cfg` | **Global Settings** | Pusat konfigurasi resource dan template |
+| `users.txt` | **User Database** | Daftar VMID dan Username yang akan diproses |
 
-## Scripts
+---
 
-- **`create.sh`**: Creates LXC containers and users based on `users.txt`.
-- **`destroy.sh`**: Removes LXC containers and users based on `users.txt`.
-- **`disable_auto_boot.sh`**: Disables auto-boot for containers listed in `users.txt`.
+## 🚀 Cara Penggunaan
 
-## Usage
-
-### Prerequisites
-
-1. Ensure Proxmox VE is installed and running.
-2. Place the scripts and `users.txt` file in the same directory.
-
-### File Structure
-
-- `users.txt`: Contains a list of LXC IDs and usernames in the format:
-  ```
-  <LXC_ID>, <USERNAME>
-  ```
-
-### Steps
-
-1. **Create LXC Containers and Users**
-   ```bash
-   bash create.sh
-   ```
-   - Ensure the `users.txt` file is populated with the desired LXC IDs and usernames.
-
-2. **Disable Auto-Boot**
-   ```bash
-   bash disable_auto_boot.sh
-   ```
-   - This script disables the auto-start feature for containers.
-
-3. **Destroy LXC Containers and Users**
-   ```bash
-   bash destroy.sh
-   ```
-   - Removes the LXC containers and associated users defined in `users.txt`.
-
-4. **Start semua container**
-```
-./pct-control.sh start
+### 1. Persiapan
+Pastikan kamu berada di node Proxmox dan memiliki hak akses root.
+```bash
+git clone https://github.com/FatihSatrio/create-lxc-automation.git
+cd create-lxc-automation
 ```
 
-5. **Stop semua container**
-```
-./pct-control.sh start
-```
-
-## Example
-
-Sample `users.txt` file:
-```
-101, student1
-102, student2
+### 2. Konfigurasi Database
+Isi file `users.txt` dengan format `VMID, Username`:
+```text
+601, user01
+602, user02
+605, user05
 ```
 
-- Running `create.sh` will:
-  - Create LXC containers `101` and `102`.
-  - Add users `student1` and `student2`.
+### 3. Menjalankan Script
+Semua script mendukung mode interaktif (Menu) atau mode CLI langsung.
 
-- Running `destroy.sh` will:
-  - Remove containers `101` and `102`.
-  - Delete users `student1` and `student2`.
+**A. Membuat Container & User**
+```bash
+sudo bash create.sh
+```
 
-- Running `disable_auto_boot.sh` will:
-  - Disable auto-boot for containers `101` and `102`.
+**B. Kontrol Start/Stop/Restart**
+```bash
+sudo bash pct-control.sh
+```
 
-## Background
+**C. Manajemen Auto-Boot**
+```bash
+sudo bash auto_boot.sh
+```
 
-As an educator, I created these scripts to simplify the process of managing LXC containers for my students. This automation ensures an efficient workflow for creating and deleting resources based on the needs of my class.
+**D. Menghapus Container & User**
+```bash
+sudo bash destroy.sh
+```
 
-## License
+---
 
-This project is open-source and available under the [MIT License](LICENSE).
+## 🛠️ Konfigurasi (config.cfg)
+
+Kamu bisa mengedit `config.cfg` langsung atau melalui menu **Configuration** di dalam script `create.sh`.
+
+```bash
+TEMPLATE_ID="999"      # ID Template LXC asal
+MEMORY="512"           # RAM (MB)
+DISK_SIZE="3"          # Disk (GB)
+STORAGE="hdd"          # Nama storage di Proxmox
+DEFAULT_PASSWORD="..." # Password default user pve
+```
+
+---
+
+## 📝 Catatan Penting
+- Script ini akan otomatis melewati (skip) baris yang tidak valid atau bukan angka di `users.txt`.
+- Disarankan untuk menjalankan `status` di `pct-control.sh` terlebih dahulu untuk memastikan daftar container yang terdeteksi.
+
+---
+
+## 🤝 Kontribusi
+Punya ide fitur baru? Silakan buka **Issue** atau kirim **Pull Request** ke repositori ini.
+
+**Author:** [Fatih Satrio (Moon)](https://github.com/FatihSatrio)  
+**Base Logic:** [MASR170902](https://github.com/MASR170902/Proxmox-automation.git)

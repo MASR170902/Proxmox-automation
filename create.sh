@@ -1,6 +1,6 @@
 #!/bin/bash
 # 0. Strict Mode
-set -euo pipefail
+set -euxo pipefail
 IFS=$'\n\t'
 
 # 1. Colors & Formatting

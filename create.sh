@@ -1,11 +1,4 @@
 #!/bin/bash
-
-# =================================================================
-# Proxmox LXC Automation - Optimized Create Script
-# Author: Hermes Agent (for Moon)
-# Features: Interactive Setup, Persistence, Colors, Strict Logging
-# =================================================================
-
 # 0. Strict Mode
 set -euo pipefail
 IFS=$'\n\t'

@@ -51,14 +51,16 @@ Konfigurasi tersimpan di ➡️ `config.cfg`.
 ### 3. Other Operations (All Menu-Driven)
 ```bash
 # Kelola status auto-boot (Menu: Enable/Disable/Status)
-sudo ./auto_boot.sh
+sudo bash auto_boot.sh
 
 # Kontrol bulk (Menu: Start/Stop/Restart/Status) - Mengikuti daftar di users.txt
-sudo ./pct-control.sh
+sudo bash pct-control.sh
 
 # Penghapusan massal (Menu + Konfirmasi Keamanan)
 bash destroy.sh
 ```
+
+> **Note**: Gunakan `bash` untuk menjalankan script. Tidak perlu `chmod +x`.
 
 ---
 

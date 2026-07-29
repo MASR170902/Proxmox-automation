@@ -1,9 +1,4 @@
 #!/bin/bash
-# =================================================================
-# Proxmox LXC Bulk Control - Premium Edition (Integrated with users.txt)
-# Features: users.txt Integration, Timeout, Force-stop, Progress, Colors
-# =================================================================
-
 set -euo pipefail
 IFS=$'\n\t'
 

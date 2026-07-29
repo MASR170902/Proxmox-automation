@@ -1,9 +1,4 @@
 #!/bin/bash
-# =================================================================
-# Proxmox LXC Bulk Destroy - Premium Edition
-# Features: Interactive Menu, Safety Confirmations, Colors, Strict Logging
-# =================================================================
-
 set -euo pipefail
 IFS=$'\n\t'
 

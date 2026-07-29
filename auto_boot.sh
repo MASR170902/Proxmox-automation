@@ -1,9 +1,4 @@
 #!/bin/bash
-# =================================================================
-# Proxmox LXC Auto-Boot Control - Premium Edition
-# Features: Interactive Menu, Enable/Disable Auto-Boot, Colors, Strict Logging
-# =================================================================
-
 set -euo pipefail
 IFS=$'\n\t'
 

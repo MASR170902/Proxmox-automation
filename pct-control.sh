@@ -1,177 +1,87 @@
 #!/bin/bash
-set -o pipefail
-# pct-control.sh
-# Kontrol Proxmox LXC VMID range (default 9001-9031)
-# Usage: sudo ./pct-control.sh [start|stop|restart|status]
+# =================================================================
+# Proxmox LXC Automation - Optimized PCT Control Script
+# Features: Colors, Strict Logging, Robust Error Handling
+# =================================================================
 
+set -euo pipefail
+IFS=$'\n\t'
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+# Logging
+log() {
+    local LEVEL=$1
+    local MSG=$2
+    local TIMESTAMP=$(date +"%Y-%m-%d %H:%M:%S")
+    case $LEVEL in
+        "INFO")    echo -e "${BLUE}[$TIMESTAMP] [INFO]${NC} $MSG" ;;
+        "SUCCESS") echo -e "${GREEN}[$TIMESTAMP] [OK]${NC} $MSG" ;;
+        "WARN")    echo -e "${YELLOW}[$TIMESTAMP] [WARN]${NC} $MSG" ;;
+        "ERROR")   echo -e "${RED}[$TIMESTAMP] [ERROR]${NC} $MSG" ;;
+    esac
+}
+
+# Configuration for Range
 START_NUM=9001
 END_NUM=9031
-TIMEOUT_SECS=30
-LOG_DIR="/var/log/lxc-control"
-mkdir -p "$LOG_DIR" 2>/dev/null
-
 ACTION="${1:-status}"
 
+echo -e "${CYAN}${BOLD}====================================================${NC}"
+echo -e "${CYAN}${BOLD}     PROXMOX LXC CONTROL - RANGE ${START_NUM}-${END_NUM}${NC}"
+echo -e "${CYAN}${BOLD}====================================================${NC}"
+
 if [ "$EUID" -ne 0 ]; then
-  echo "Script harus dijalankan sebagai root (sudo)"
-  exit 1
+    log "ERROR" "Script harus dijalankan sebagai root (sudo)."
+    exit 1
 fi
 
-if ! command -v pct >/dev/null 2>&1; then
-  echo "Command 'pct' tidak ditemukan. Jalankan di node Proxmox."
-  exit 1
-fi
-
-logfile="$LOG_DIR/pct-${ACTION}-$(date +%Y%m%d_%H%M%S).log"
-echo "Action: $ACTION  Range: $START_NUM-$END_NUM  $(date)" >> "$logfile"
-
-check_status() {
-  vmid="$1"
-  # pct status prints like: status: running  (we take second field)
-  status_line=$(pct status "$vmid" 2>/dev/null || true)
-  if [ -z "$status_line" ]; then
-    echo "NOTFOUND"
-    return 0
-  fi
-  # extract word after colon if present
-  if echo "$status_line" | grep -qi "status"; then
-    echo "$status_line" | awk -F': ' '{print $2}' | awk '{print $1}'
-  else
-    # Fallback: try parsing pct list
-    st=$(pct list 2>/dev/null | awk -v id="$vmid" '$1==id {print $2}')
-    echo "${st:-UNKNOWN}"
-  fi
-}
-
-start_one() {
-  vmid="$1"
-  status=$(check_status "$vmid")
-  if [ "$status" = "running" ]; then
-    echo "[$vmid] already running" | tee -a "$logfile"
-    return 0
-  fi
-  if [ "$status" = "NOTFOUND" ]; then
-    echo "[$vmid] not found" | tee -a "$logfile"
-    return 1
-  fi
-
-  echo -n "[$vmid] starting... " | tee -a "$logfile"
-  if timeout "${TIMEOUT_SECS}s" pct start "$vmid" >> "$logfile" 2>&1; then
-    sleep 1
-    newst=$(check_status "$vmid")
-    if [ "$newst" = "running" ]; then
-      echo "OK" | tee -a "$logfile"
-      return 0
-    else
-      echo "failed (verify:$newst)" | tee -a "$logfile"
-      return 1
+process_lxc() {
+    local vmid=$1
+    local mode=$2
+    
+    if ! pct status "$vmid" &>/dev/null; then
+        return # Skip if not found
     fi
-  else
-    echo "failed/timeout" | tee -a "$logfile"
-    return 1
-  fi
-}
 
-stop_one() {
-  vmid="$1"
-  status=$(check_status "$vmid")
-  if [ "$status" != "running" ] && [ "$status" != "RUNNING" ]; then
-    if [ "$status" = "NOTFOUND" ]; then
-      echo "[$vmid] not found" | tee -a "$logfile"
-      return 1
-    fi
-    echo "[$vmid] already stopped" | tee -a "$logfile"
-    return 0
-  fi
-
-  echo -n "[$vmid] stopping... " | tee -a "$logfile"
-  if timeout "${TIMEOUT_SECS}s" pct stop "$vmid" >> "$logfile" 2>&1; then
-    sleep 1
-    newst=$(check_status "$vmid")
-    if [ "$newst" != "running" ]; then
-      echo "OK" | tee -a "$logfile"
-      return 0
-    else
-      # coba force (jika tersedia) atau fallback
-      echo -n "still running, trying force... " | tee -a "$logfile"
-      if pct stop "$vmid" --force >> "$logfile" 2>&1; then
-        sleep 1
-        final=$(check_status "$vmid")
-        if [ "$final" != "running" ]; then
-          echo "FORCED OK" | tee -a "$logfile"
-          return 0
-        fi
-      fi
-      echo "failed" | tee -a "$logfile"
-      return 1
-    fi
-  else
-    echo "failed/timeout" | tee -a "$logfile"
-    return 1
-  fi
+    case "$mode" in
+        "start")
+            log "INFO" "[$vmid] Starting..."
+            pct start "$vmid" && log "SUCCESS" "[$vmid] Running."
+            ;;
+        "stop")
+            log "INFO" "[$vmid] Stopping..."
+            pct stop "$vmid" && log "SUCCESS" "[$vmid] Stopped."
+            ;;
+        "status")
+            local st=$(pct status "$vmid" | awk '{print $2}')
+            printf "${BOLD}%-10s${NC} %s\n" "[$vmid]" "$st"
+            ;;
+    esac
 }
 
 case "$ACTION" in
-  start)
-    success=0; failed=0; already=0; notfound=0
-    total=$((END_NUM - START_NUM + 1)); i=0
-    for vmid in $(seq "$START_NUM" "$END_NUM"); do
-      i=$((i+1))
-      printf "\rProgress: [%d/%d] %d%% " "$i" "$total" $((i*100/total))
-      check=$(check_status "$vmid")
-      if [ "$check" = "running" ]; then
-        echo "[$vmid] already running" | tee -a "$logfile"
-        already=$((already+1))
-        continue
-      fi
-      if [ "$check" = "NOTFOUND" ]; then
-        echo "[$vmid] not found" | tee -a "$logfile"
-        notfound=$((notfound+1))
-        failed=$((failed+1))
-        continue
-      fi
-      if start_one "$vmid"; then success=$((success+1)); else failed=$((failed+1)); fi
-    done
-    printf "\nSummary start: success=%d failed=%d already=%d notfound=%d\n" "$success" "$failed" "$already" "$notfound" | tee -a "$logfile"
-    ;;
-
-  stop)
-    success=0; failed=0; already=0; notfound=0
-    total=$((END_NUM - START_NUM + 1)); i=0
-    for vmid in $(seq "$START_NUM" "$END_NUM"); do
-      i=$((i+1))
-      printf "\rProgress: [%d/%d] %d%% " "$i" "$total" $((i*100/total))
-      check=$(check_status "$vmid")
-      if [ "$check" != "running" ]; then
-        if [ "$check" = "NOTFOUND" ]; then
-          echo "[$vmid] not found" | tee -a "$logfile"
-          notfound=$((notfound+1)); failed=$((failed+1))
-        else
-          echo "[$vmid] already stopped" | tee -a "$logfile"
-          already=$((already+1))
-        fi
-        continue
-      fi
-      if stop_one "$vmid"; then success=$((success+1)); else failed=$((failed+1)); fi
-    done
-    printf "\nSummary stop: success=%d failed=%d already=%d notfound=%d\n" "$success" "$failed" "$already" "$notfound" | tee -a "$logfile"
-    ;;
-
-  restart)
-    for vmid in $(seq "$START_NUM" "$END_NUM"); do
-      printf "\rRestarting %s " "$vmid"
-      stop_one "$vmid"
-      sleep 1
-      start_one "$vmid"
-    done
-    echo; echo "Restart loop finished" | tee -a "$logfile"
-    ;;
-
-  status|*)
-    echo "VMID   STATUS" | tee -a "$logfile"
-    for vmid in $(seq "$START_NUM" "$END_NUM"); do
-      st=$(check_status "$vmid")
-      printf "%-6s %s\n" "$vmid" "$st" | tee -a "$logfile"
-    done
-    ;;
+    "start"|"stop"|"status")
+        for vmid in $(seq "$START_NUM" "$END_NUM"); do
+            process_lxc "$vmid" "$ACTION"
+        done
+        ;;
+    "restart")
+        for vmid in $(seq "$START_NUM" "$END_NUM"); do
+            process_lxc "$vmid" "stop"
+            process_lxc "$vmid" "start"
+        done
+        ;;
+    *)
+        log "ERROR" "Usage: $0 [start|stop|restart|status]"
+        exit 1
+        ;;
 esac

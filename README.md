@@ -1,100 +1,132 @@
-# proxmox-automation
+# Proxmox LXC Automation Suite
 
-# Proxmox Automation Scripts for VM and User Management
+**Professional-grade automation scripts for Proxmox VE LXC container & user lifecycle management.**  
+Built with **strict error handling**, **interactive wizards**, **persistent configuration**, and **premium colored logging**.
 
-This repository contains automation scripts for managing Proxmox VE containers (LXC) and users based on a `users.txt` file. These scripts streamline the process of creating and deleting containers, managing user permissions, and configuring container settings.
+---
 
-## Features
+## ✨ Features
 
-1. **Auto-create LXC containers and users:**
-   - Creates LXC containers for students based on a template.
-   - Configures memory, disk, swap, and other container settings.
-   - Adds users with default passwords and grants appropriate permissions.
+| Script | Purpose | Highlights |
+|--------|---------|------------|
+| `create.sh` | **Create** LXC containers + Proxmox users | Interactive Setup Wizard, auto-save `config.cfg`, color logs, `set -euo pipefail` |
+| `destroy.sh` | **Destroy** LXC containers + users | `--purge` flag, graceful stop, safe error handling |
+| `disable_auto_boot.sh` | Disable **onboot** for listed containers | Minimal, fast, single-purpose |
+| `pct-control.sh` | **Bulk control** (start/stop/restart/status) for VMID range | Modular actions, table output, root check |
 
-2. **Auto-destroy LXC containers and users:**
-   - Stops and removes LXC containers.
-   - Deletes associated Proxmox users.
+**Common to all scripts:**
+- 🔒 **Strict Mode**: `set -euo pipefail` — fails fast on any error
+- 🎨 **Premium ANSI Colors**: `[INFO]` 🔵, `[OK]` 🟢, `[WARN]` 🟡, `[ERROR]` 🔴
+- 📝 **Structured Logging**: Timestamped `[YYYY-MM-DD HH:MM:SS] [LEVEL] message`
+- 🧹 **DRY Code**: Shared logging function, clean loops, input sanitization
 
-3. **Disable auto-boot for LXC containers:**
-   - Disables auto-start for specified containers.
+---
 
-4. **Pct-control for LXC containers**
-   - Start LXC for specified containers.
-   - Stop LXC for specified containers.
+## 📦 Quick Start
 
-## Scripts
-
-- **`create.sh`**: Creates LXC containers and users based on `users.txt`.
-- **`destroy.sh`**: Removes LXC containers and users based on `users.txt`.
-- **`disable_auto_boot.sh`**: Disables auto-boot for containers listed in `users.txt`.
-
-## Usage
-
-### Prerequisites
-
-1. Ensure Proxmox VE is installed and running.
-2. Place the scripts and `users.txt` file in the same directory.
-
-### File Structure
-
-- `users.txt`: Contains a list of LXC IDs and usernames in the format:
-  ```
-  <LXC_ID>, <USERNAME>
-  ```
-
-### Steps
-
-1. **Create LXC Containers and Users**
-   ```bash
-   bash create.sh
-   ```
-   - Ensure the `users.txt` file is populated with the desired LXC IDs and usernames.
-
-2. **Disable Auto-Boot**
-   ```bash
-   bash disable_auto_boot.sh
-   ```
-   - This script disables the auto-start feature for containers.
-
-3. **Destroy LXC Containers and Users**
-   ```bash
-   bash destroy.sh
-   ```
-   - Removes the LXC containers and associated users defined in `users.txt`.
-
-4. **Start semua container**
-```
-./pct-control.sh start
+```bash
+git clone https://github.com/FatihSatrio/create-lxc-automation.git
+cd create-lxc-automation
 ```
 
-5. **Stop semua container**
+### 1. Prepare `users.txt`
+```text
+101, student01
+102, student02
+# comments and blank lines are ignored
 ```
-./pct-control.sh start
+Format: `<VMID>, <USERNAME>` (spaces around comma are fine).
+
+### 2. Run the Wizard (create.sh)
+```bash
+bash create.sh
+```
+**First run** → prompts for all parameters (Template ID, RAM, Disk, Swap, Password, Storage).  
+**Subsequent runs** → shows saved values as defaults (just press Enter).
+
+Saved config → `config.cfg` (auto-generated, version-control ignored if you add it to `.gitignore`).
+
+### 3. Other Operations
+```bash
+# Disable auto-boot for all IDs in users.txt
+bash disable_auto_boot.sh
+
+# Bulk control range 9001-9031 (edit START_NUM/END_NUM in script if needed)
+sudo ./pct-control.sh start
+sudo ./pct-control.sh stop
+sudo ./pct-control.sh restart
+sudo ./pct-control.sh status   # default
+
+# Full teardown (containers + users)
+bash destroy.sh
 ```
 
-## Example
+---
 
-Sample `users.txt` file:
+## ⚙️ Configuration Reference (`config.cfg`)
+Generated after first `create.sh` run:
+```bash
+TEMPLATE_ID="999"
+MEMORY="512"
+DISK_SIZE="8"
+SWAP_SIZE="512"
+DEFAULT_PASSWORD="tefa@123"
+STORAGE="data01"
 ```
-101, student1
-102, student2
+Edit manually or re-run `create.sh` to overwrite.
+
+---
+
+## 🛡️ Safety & Requirements
+- **Run on Proxmox VE node** (needs `pct`, `pveum`, `pvesm`).
+- **Root / sudo** required for `pct-control.sh` and container operations.
+- **Template VM** must exist (default ID `999`).
+- **Storage** must support containers (`pvesm list <storage>` works).
+
+---
+
+## 📂 Repository Structure
+```
+.
+├── create.sh                # Interactive creator (wizard + persistence)
+├── destroy.sh               # Safe destroyer with purge
+├── disable_auto_boot.sh     # One-liner onboot disabler
+├── pct-control.sh           # Range-based bulk controller
+├── users.txt                # Your input list (VMID, USER)
+├── config.cfg               # Auto-generated (git-ignored recommended)
+└── README.md
 ```
 
-- Running `create.sh` will:
-  - Create LXC containers `101` and `102`.
-  - Add users `student1` and `student2`.
+---
 
-- Running `destroy.sh` will:
-  - Remove containers `101` and `102`.
-  - Delete users `student1` and `student2`.
+## 🧪 Example Workflow
+```bash
+# 1. Clone & enter
+git clone https://github.com/FatihSatrio/create-lxc-automation.git
+cd create-lxc-automation
 
-- Running `disable_auto_boot.sh` will:
-  - Disable auto-boot for containers `101` and `102`.
+# 2. Edit user list
+cat > users.txt <<'EOF'
+101, alice
+102, bob
+103, charlie
+EOF
 
-## Background
+# 3. First run → wizard saves config.cfg
+bash create.sh
 
-As an educator, I created these scripts to simplify the process of managing LXC containers for my students. This automation ensures an efficient workflow for creating and deleting resources based on the needs of my class.
+# 4. Later: just run, defaults loaded
+bash create.sh
 
-## License
+# 5. Need to wipe a lab?
+bash destroy.sh
+```
 
-This project is open-source and available under the [MIT License](LICENSE).
+---
+
+## 📄 License
+MIT © [Fatih Satrio](https://github.com/FatihSatrio)
+
+---
+
+> **Pro Tip**: Add `config.cfg` to `.gitignore` to keep passwords & local storage names out of git history.

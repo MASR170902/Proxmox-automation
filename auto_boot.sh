@@ -59,7 +59,9 @@ process_auto_boot() {
         [[ -z "$LXC_ID" || "$LXC_ID" == \#* ]] && continue
 
         ((count++))
-        log "INFO" "Processing VMID $LXC_ID... Setting onboot to $target_value..."
+
+        echo -e "\n${BOLD}--- [$(echo "$action_text")] AUTO BOOT ON ID $LXC_ID ---${NC}"
+
         if pct set "$LXC_ID" -onboot "$target_value"; then
             log "SUCCESS" "AUTO-BOOT SET TO $target_value ON ID $LXC_ID"
             ((success++))

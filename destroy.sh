@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# Load config
+CONFIG_FILE="config.cfg"
+if [[ -f "$CONFIG_FILE" ]]; then source "$CONFIG_FILE"; fi
+
 # Path ke file yang berisi daftar LXC ID dan username
 USER_FILE="users.txt"
 

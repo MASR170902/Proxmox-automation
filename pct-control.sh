@@ -1,4 +1,8 @@
 #!/bin/bash
+
+# Load config
+CONFIG_FILE="config.cfg"
+if [[ -f "$CONFIG_FILE" ]]; then source "$CONFIG_FILE"; fi
 set -o pipefail
 # pct-control.sh
 # Kontrol Proxmox LXC VMID range (default 9001-9031)

@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# Load config
+CONFIG_FILE="config.cfg"
+if [[ -f "$CONFIG_FILE" ]]; then source "$CONFIG_FILE"; fi
+
 # Membaca file users.txt
 while IFS=, read -r pct_id phone_number
 do
